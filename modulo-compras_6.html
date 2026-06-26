@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compras e Inventario · Petacones</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- ============================================================
+     FIREBASE (opcional). Para activar el multi-usuario real:
+     1. Crea un proyecto en console.firebase.google.com
+     2. Activa Firestore Database
+     3. Pega tu configuración en firebaseConfig de abajo
+     Mientras esté vacío, la app corre en MODO DEMO (datos en
+     memoria que se reinician al recargar).
+     ============================================================ -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+
+<style>
+  :root{
+    --navy-900:#0B1825; --navy-800:#0F1E2E; --navy-700:#15293D; --navy-600:#1D3A52;
+    --surface:#122638; --surface-2:#16304a;
+    --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.14);
+    --teal:#2DD4BF; --teal-dim:#0e9384; --teal-soft:rgba(45,212,191,.12);
+    --text:#E8EEF3; --dim:#8DA2B3; --faint:#5E7488;
+    --amber:#F5A524; --amber-soft:rgba(245,165,36,.12);
+    --red:#F26D6D; --red-soft:rgba(242,109,109,.12);
+    --green:#34D399; --green-soft:rgba(52,211,153,.12);
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:'Inter',system-ui,sans-serif;
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(45,212,191,.08), transparent 60%),
+      linear-gradient(180deg,var(--navy-900),var(--navy-800));
+    color:var(--text); -webkit-font-smoothing:antialiased; min-height:100vh;
+  }
+  .mono{font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;font-variant-numeric:tabular-nums}
+  .num{font-variant-numeric:tabular-nums}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  input,select{font-family:inherit}
+
+  /* ---------- LOGIN ---------- */
+  #login{
+    position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(180deg,var(--navy-900),var(--navy-800));padding:24px;
+  }
+  .login-card{width:100%;max-width:420px;text-align:center}
+  .brand-mark{
+    width:64px;height:64px;border-radius:18px;margin:0 auto 22px;
+    background:var(--teal-soft);border:1px solid var(--line-2);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .brand-mark svg{width:32px;height:32px;stroke:var(--teal)}
+  .login-card h1{font-family:'Space Grotesk';font-weight:600;font-size:26px;letter-spacing:-.02em}
+  .login-card .sub{color:var(--dim);font-size:14px;margin-top:6px;margin-bottom:34px}
+  .role-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .role-btn{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:24px 16px;text-align:left;transition:.18s;display:flex;flex-direction:column;gap:14px;
+  }
+  .role-btn:hover{border-color:var(--teal);transform:translateY(-2px);background:var(--surface-2)}
+  .role-btn .ic{width:42px;height:42px;border-radius:11px;background:var(--teal-soft);display:flex;align-items:center;justify-content:center}
+  .role-btn .ic svg{width:22px;height:22px;stroke:var(--teal)}
+  .role-btn b{font-weight:600;font-size:16px}
+  .role-btn span{color:var(--dim);font-size:12.5px;line-height:1.5}
+  .demo-tag{margin-top:26px;font-size:11.5px;color:var(--faint);letter-spacing:.04em}
+  .demo-tag b{color:var(--amber);font-weight:600}
+
+  /* ---------- APP SHELL ---------- */
+  #app{display:none;min-height:100vh}
+  .topbar{
+    position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:18px;
+    padding:0 22px;height:62px;background:rgba(11,24,37,.82);backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .logo{display:flex;align-items:center;gap:11px;font-family:'Space Grotesk';font-weight:600;font-size:16px;letter-spacing:-.01em}
+  .logo .dot{width:30px;height:30px;border-radius:9px;background:var(--teal-soft);border:1px solid var(--line-2);display:flex;align-items:center;justify-content:center}
+  .logo .dot svg{width:17px;height:17px;stroke:var(--teal)}
+  .logo small{display:block;font-family:'Inter';font-weight:400;font-size:10.5px;color:var(--faint);letter-spacing:.06em;text-transform:uppercase;margin-top:1px}
+  .nav{display:flex;gap:4px;margin-left:8px;flex:1;overflow-x:auto;scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav button{
+    padding:8px 14px;border-radius:9px;color:var(--dim);font-size:13.5px;font-weight:500;
+    white-space:nowrap;transition:.15s;display:flex;align-items:center;gap:7px;
+  }
+  .nav button .badge{background:var(--red);color:#fff;font-size:10px;font-weight:700;border-radius:20px;padding:1px 6px;min-width:18px;text-align:center}
+  .nav button:hover{color:var(--text);background:var(--surface)}
+  .nav button.active{color:var(--navy-900);background:var(--teal);font-weight:600}
+  .nav button.active .badge{background:rgba(11,24,37,.25);color:var(--navy-900)}
+  .who{display:flex;align-items:center;gap:10px}
+  .who .avatar{width:32px;height:32px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line-2);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;color:var(--teal)}
+  .who .meta{text-align:right;line-height:1.25}
+  .who .meta b{font-size:13px;font-weight:600}
+  .who .meta span{display:block;font-size:11px;color:var(--faint)}
+  .who .out{padding:7px 9px;border-radius:8px;color:var(--dim)}
+  .who .out:hover{color:var(--red);background:var(--red-soft)}
+  .who .out svg{width:16px;height:16px;stroke:currentColor;display:block}
+
+  main{max-width:1180px;margin:0 auto;padding:28px 22px 80px}
+  .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+  .page-head h2{font-family:'Space Grotesk';font-weight:600;font-size:23px;letter-spacing:-.02em}
+  .page-head p{color:var(--dim);font-size:13.5px;margin-top:4px}
+
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;
+    background:var(--teal);color:var(--navy-900);font-weight:600;font-size:13.5px;transition:.15s;
+  }
+  .btn:hover{background:#37e3cf;transform:translateY(-1px)}
+  .btn svg{width:16px;height:16px;stroke:var(--navy-900);stroke-width:2.2}
+  .btn.ghost{background:var(--surface);color:var(--text);border:1px solid var(--line-2)}
+  .btn.ghost:hover{background:var(--surface-2);border-color:var(--teal)}
+  .btn.ghost svg{stroke:var(--teal)}
+  .btn.sm{padding:7px 12px;font-size:12.5px}
+
+  /* ---------- KPI CARDS ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:26px}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px 18px 16px;position:relative;overflow:hidden}
+  .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--teal)}
+  .kpi.amber::before{background:var(--amber)} .kpi.red::before{background:var(--red)} .kpi.green::before{background:var(--green)}
+  .kpi .lbl{font-size:11.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;font-weight:500}
+  .kpi .val{font-family:'Space Grotesk';font-weight:600;font-size:28px;margin-top:8px;letter-spacing:-.02em}
+  .kpi .foot{font-size:12px;color:var(--faint);margin-top:5px}
+  .kpi .foot.alert{color:var(--red)}
+
+  /* ---------- PANEL / TABLE ---------- */
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin-bottom:20px}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line)}
+  .panel-head h3{font-family:'Space Grotesk';font-weight:600;font-size:15.5px}
+  .panel-head .hint{font-size:12px;color:var(--faint)}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;font-weight:600;padding:11px 18px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+  th.r,td.r{text-align:right}
+  td{padding:13px 18px;font-size:13.5px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr:last-child td{border-bottom:none}
+  tbody tr{transition:.12s}
+  tbody tr:hover{background:rgba(255,255,255,.02)}
+  .t-main{font-weight:600} .t-sub{font-size:11.5px;color:var(--faint);margin-top:2px}
+
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .c-teal{background:var(--teal-soft);color:var(--teal)}
+  .c-amber{background:var(--amber-soft);color:var(--amber)}
+  .c-red{background:var(--red-soft);color:var(--red)}
+  .c-green{background:var(--green-soft);color:var(--green)}
+  .c-dim{background:rgba(255,255,255,.06);color:var(--dim)}
+
+  .stockbar{height:6px;border-radius:4px;background:var(--navy-700);overflow:hidden;width:80px;margin-top:6px}
+  .stockbar i{display:block;height:100%;border-radius:4px;background:var(--teal)}
+  .stockbar i.low{background:var(--red)} .stockbar i.mid{background:var(--amber)}
+
+  .iconbtn{padding:7px;border-radius:8px;color:var(--dim);transition:.13s}
+  .iconbtn:hover{color:var(--teal);background:var(--teal-soft)}
+  .iconbtn svg{width:16px;height:16px;stroke:currentColor;display:block;stroke-width:1.9}
+
+  .empty{padding:48px 20px;text-align:center;color:var(--faint)}
+  .empty svg{width:34px;height:34px;stroke:var(--faint);margin-bottom:12px;stroke-width:1.5}
+  .empty b{display:block;color:var(--dim);font-weight:600;margin-bottom:4px;font-size:14px}
+  .empty span{font-size:12.5px}
+
+  /* ---------- MODAL ---------- */
+  .overlay{position:fixed;inset:0;z-index:60;background:rgba(7,16,25,.66);backdrop-filter:blur(4px);display:none;align-items:flex-start;justify-content:center;padding:40px 18px;overflow-y:auto}
+  .overlay.show{display:flex}
+  .modal{width:100%;max-width:600px;background:var(--navy-700);border:1px solid var(--line-2);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.5);animation:pop .2s ease}
+  .modal.wide{max-width:760px}
+  @keyframes pop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;padding:20px 22px;border-bottom:1px solid var(--line)}
+  .modal-head h3{font-family:'Space Grotesk';font-weight:600;font-size:18px}
+  .modal-head p{font-size:12.5px;color:var(--dim);margin-top:3px}
+  .modal-body{padding:22px}
+  .modal-foot{display:flex;justify-content:flex-end;gap:10px;padding:16px 22px;border-top:1px solid var(--line)}
+  .x{padding:7px;border-radius:8px;color:var(--dim)} .x:hover{color:var(--text);background:var(--surface)}
+  .x svg{width:18px;height:18px;stroke:currentColor;display:block}
+
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:12px;color:var(--dim);font-weight:600;margin-bottom:7px;text-transform:uppercase;letter-spacing:.04em}
+  .field input,.field select{
+    width:100%;padding:11px 13px;border-radius:10px;background:var(--navy-800);
+    border:1px solid var(--line-2);color:var(--text);font-size:14px;transition:.15s;
+  }
+  .field input:focus,.field select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
+  .field input::placeholder{color:var(--faint)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+
+  /* order line items */
+  .lines{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:6px}
+  .line-row{display:grid;grid-template-columns:1fr 90px 110px 90px 38px;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .line-row:last-child{border-bottom:none}
+  .line-row select,.line-row input{padding:8px 10px;font-size:13px}
+  .line-row .lt{font-size:11px;color:var(--faint);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  .line-head{background:rgba(255,255,255,.02)}
+  .addline{width:100%;padding:11px;color:var(--teal);font-size:13px;font-weight:600;background:var(--teal-soft);display:flex;align-items:center;justify-content:center;gap:7px}
+  .addline:hover{background:rgba(45,212,191,.18)}
+  .addline svg{width:15px;height:15px;stroke:var(--teal);stroke-width:2.2}
+  .ototal{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;margin-top:14px;background:var(--navy-800);border-radius:11px}
+  .ototal b{font-family:'Space Grotesk';font-size:20px;color:var(--teal)}
+
+  /* reception rows */
+  .rec-item{display:grid;grid-template-columns:1fr 110px 130px;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}
+  .rec-item:last-child{border-bottom:none}
+  .rec-item .pend{font-size:11.5px;color:var(--dim)}
+
+  .toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);z-index:200;background:var(--navy-600);border:1px solid var(--teal);color:var(--text);padding:13px 20px;border-radius:12px;font-size:14px;font-weight:500;box-shadow:0 14px 40px rgba(0,0,0,.4);opacity:0;transition:.28s;display:flex;align-items:center;gap:10px;pointer-events:none}
+  .toast svg{width:18px;height:18px;stroke:var(--teal);stroke-width:2.2}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  .invfilter{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+  .ftab{padding:6px 12px;border-radius:8px;font-size:12.5px;font-weight:500;color:var(--dim);border:1px solid var(--line)}
+  .ftab:hover{color:var(--text);border-color:var(--line-2)}
+  .ftab.active{background:var(--teal);color:var(--navy-900);font-weight:600;border-color:var(--teal)}
+  .finput{margin-left:auto;padding:7px 12px;border-radius:8px;background:var(--navy-800);border:1px solid var(--line-2);color:var(--text);font-size:13px;min-width:180px}
+  .finput:focus{outline:none;border-color:var(--teal)}
+  .note{display:flex;gap:10px;padding:13px 15px;background:var(--amber-soft);border:1px solid rgba(245,165,36,.25);border-radius:11px;font-size:12.5px;color:var(--text);margin-bottom:18px;line-height:1.5}
+  .note svg{width:17px;height:17px;stroke:var(--amber);flex-shrink:0;margin-top:1px}
+  .lg-err{color:var(--red);font-size:12.5px;margin-top:11px;min-height:16px;text-align:center}
+  .login-card .field{text-align:left}
+  .login-card .field input{font-size:15px;padding:12px 14px}
+  @media(max-width:860px){
+    .kpis{grid-template-columns:1fr 1fr}
+    .grid2,.grid3{grid-template-columns:1fr}
+    main{padding:22px 14px 80px}
+    .who .meta{display:none}
+    table{display:block;overflow-x:auto;white-space:nowrap}
+    .line-row{grid-template-columns:1fr 70px;gap:8px}
+    .line-row .lt:nth-child(3),.line-row .lt:nth-child(4){display:none}
+    .line-row .cu,.line-row .lt-sub,.line-row .rm{grid-column:span 2}
+  }
+  @media(max-width:520px){
+    .role-grid{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="login">
+  <div class="login-card">
+    <div class="brand-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-6 9 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21V12h6v9"/></svg>
+    </div>
+    <h1>Compras e Inventario</h1>
+    <div class="sub">Quesos Petacones · Sucesores Luis Torres</div>
+    <!-- Login real (con Firebase configurado) -->
+    <div id="loginForm" style="display:none;text-align:left">
+      <div class="field"><label>Correo</label><input id="lg_email" type="email" autocomplete="username" placeholder="tucorreo@petacones.com.sv"></div>
+      <div class="field"><label>Contraseña</label><input id="lg_pass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
+      <button class="btn" id="lg_btn" style="width:100%;justify-content:center" onclick="doLogin()">Entrar</button>
+      <div class="lg-err" id="lg_err"></div>
+    </div>
+    <!-- Modo demo (sin Firebase configurado) -->
+    <div id="demoRoles">
+      <div class="role-grid">
+        <button class="role-btn" onclick="entrar('compras')">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div>
+          <div><b>Compras</b><br><span>Órdenes, proveedores y cuentas por pagar</span></div>
+        </button>
+        <button class="role-btn" onclick="entrar('bodega')">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></div>
+          <div><b>Bodega</b><br><span>Recepciones, salidas y stock</span></div>
+        </button>
+      </div>
+      <button class="role-btn" style="margin-top:14px" onclick="entrar('admin')">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/><path d="M3 21a9 9 0 0 1 18 0"/></svg></div>
+        <div><b>Admin (vos)</b><br><span>Acceso completo a compras y bodega</span></div>
+      </button>
+      <div class="demo-tag" id="demoTag"><b>● MODO DEMO</b> — datos de ejemplo en memoria. Configurá Firebase para el login real.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app">
+  <div class="topbar">
+    <div class="logo">
+      <div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-6 9 6v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+      <div>Petacones <small>Compras · Inventario</small></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="who">
+      <div class="meta"><b id="whoName"></b><span id="whoRole"></span></div>
+      <div class="avatar" id="whoAv"></div>
+      <button class="out" onclick="salir()" title="Salir"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></button>
+    </div>
+  </div>
+  <main id="view"></main>
+</div>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()"></div>
+<div class="toast" id="toast"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span id="toastMsg"></span></div>
+
+<script>
+/* ============================================================
+   CONFIGURACIÓN FIREBASE  — pega aquí la tuya para activar
+   el guardado real y multi-usuario. Déjala vacía para demo.
+   ============================================================ */
+const firebaseConfig = {
+  apiKey: "AIzaSyBBeGDV1fJMnC7WgoG_Z5ky26OjSSp9q1M",
+  authDomain: "modulo-de-compras-petacones.firebaseapp.com",
+  projectId: "modulo-de-compras-petacones",
+  storageBucket: "modulo-de-compras-petacones.firebasestorage.app",
+  messagingSenderId: "365093715358",
+  appId: "1:365093715358:web:3fca48b4ab53362e752a8f",
+  measurementId: "G-EM3LWPDLCR"
+};
+
+/* ============================================================
+   CAPA DE DATOS  (demo en memoria / Firestore)
+   ============================================================ */
+/* ===== USUARIOS Y ROLES =====
+   Asigná el rol de cada correo. Usá EXACTAMENTE estos mismos correos
+   al crear los usuarios en Firebase Authentication (o cambialos por los
+   que prefieras, aquí y al crearlos). Roles: 'compras', 'bodega', 'admin'. */
+const USERS = {
+  'compras@petacones.com.sv': 'compras',
+  'bodegaseca@petacones.com.sv':  'bodega',
+  'lbonillag@gmail.com':   'admin'
+};
+
+let USE_FB = false, fdb = null, fauth = null;
+try{
+  if(firebaseConfig.apiKey && typeof firebase !== 'undefined'){
+    firebase.initializeApp(firebaseConfig);
+    fdb = firebase.firestore();
+    fauth = firebase.auth();
+    USE_FB = true;
+  }
+}catch(e){ console.warn('Firebase no inicializado, usando modo demo.', e); }
+
+const store = { proveedores:[], insumos:[], ordenes:[], movimientos:[] };
+
+/* ----- catálogo real de Petacones (220 insumos · 5 proveedores de insumo) ----- */
+const SEED={"proveedores":[{"id":"pr1","nombre":"PRIAL S. A DE CV","terminos":30,"nit":"0614-160408-112 -7","tel":"6046 1248","contacto":"PAUL MARTINEZ"},{"id":"pr2","nombre":"PROQUIDECA S.A DE CV","terminos":30,"nit":"0614-310891-101 -5","tel":"2229-4146","contacto":"KATHERINE VIVAS"},{"id":"pr3","nombre":"INDUSTRIAS LA PALMA S.A DE C.V","terminos":30,"nit":"0511-160914-101-2","tel":"7870 3206","contacto":"ROXANA ARRUE"},{"id":"pr4","nombre":"ASEAL DE EL SALVADOR S.A. DE C.V.","terminos":30,"nit":"0614-270701-104 -2","tel":"7927 7680","contacto":"KARIM BRITO"},{"id":"pr5","nombre":"DISTRIBUIDORA DE AZUCAR Y DERIVADOS S.A. DE C.V.","terminos":0,"nit":"0614-211189-101-0","tel":"2267-2600","contacto":"MELISSA MARROQUÍN"},{"id":"pr6","nombre":"SABORES COSCO DE CENTROAMÉRICA, S.A. DE C.V.","terminos":30,"nit":"0614-240976-003-1","tel":"7039-6204","contacto":"WENDY REGALADO"},{"id":"pr7","nombre":"TECNISPICE SA DE CV","terminos":30,"nit":"0614-260210-102-0","tel":"2505-2200","contacto":"CELINA ORTIZ"},{"id":"pr8","nombre":"NATURACEITES, S.A DE CV","terminos":30,"nit":"0614-300904-108-4","tel":"7736 3478","contacto":"LOTO HERNÁNDEZ"},{"id":"pr9","nombre":"MAYPROD, S.A DE CV","terminos":30,"nit":"0614-250887-001 -0","tel":"7768 1620","contacto":"DANIELA HUEZO"},{"id":"pr10","nombre":"JOSE ALEJANDRO CONTRERAS CONTRERAS","terminos":30,"nit":"0614-010757-012 -0","tel":"2298-4886","contacto":"JOSÉ ALEJANDOR CONTRERAS"},{"id":"pr11","nombre":"DISTRIBUIDORA ZABLAH (DISZASA)","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr12","nombre":"SALVADOR FRANCISCO SAADE MURCIA","terminos":0,"nit":"0509-270762-002-5","tel":"7345-1949","contacto":"MANUEL QUINTANILLA"},{"id":"pr13","nombre":"PRODUCTOS ALIMENTICIOS DIANA SA DE CV","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr14","nombre":"CONOS Y PAJILLAS SOL, S.A DE C.V","terminos":0,"nit":"0614-071074-002 -7","tel":"2226-3140","contacto":""},{"id":"pr15","nombre":"FALMAR, S.A. DE C.V.","terminos":30,"nit":"0614-310387-004-0","tel":"7210 9012","contacto":"ROMULO HENRIQUEZ"},{"id":"pr16","nombre":"DUISA SA DE CV","terminos":30,"nit":"0614-140679-002-5","tel":"2234-9646","contacto":"SILVIA RODRIGUEZ"},{"id":"pr17","nombre":"MC LOGISTICA EL SALVADOR, S.A DE C.V","terminos":30,"nit":"0614-270300-116 -6","tel":"7318 6392","contacto":"LUIS VALLE"},{"id":"pr18","nombre":"ALKEMY EL SALVADOR SA DE CV","terminos":30,"nit":"0614-021089-104 -6","tel":"7870-2837","contacto":"CECILIA ALAS"},{"id":"pr19","nombre":"DISATYR, S.A. DE C.V.","terminos":30,"nit":"0614-281191-103 -9","tel":"7899 1495","contacto":"VILMA NUNFIO"},{"id":"pr20","nombre":"NCH DE EL SALVADOR, S. A. DE CV.","terminos":30,"nit":"614-110699-102 -7","tel":"7398 4120","contacto":"SANDRA"},{"id":"pr21","nombre":"GTM EL SALVADOR S.A. DE C.V.","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr22","nombre":"ALIANZA QUIMICA INDUSTRIAL DE CENTROAMERICA SA DE CV CENTROAMERICA,","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr23","nombre":"PRICESMART EL SALVADOR SA DE CV","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr24","nombre":"DRUM LABORATORIES SA DE CV","terminos":30,"nit":"0614-200182-001-1","tel":"","contacto":""},{"id":"pr25","nombre":"INGENIERÍA VERDE DE EL SALVADOR SA DE CV","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr26","nombre":"REGECA SA DE CV","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr27","nombre":"PROVEEDORES DE INSUMOS DIVERSOS, S.A. DE C.V.","terminos":30,"nit":"0614-310806-102 -0","tel":"2245-7900","contacto":""},{"id":"pr28","nombre":"PICME S.A DE CV","terminos":0,"nit":"0614-010811-105-2","tel":"2563-7621","contacto":""},{"id":"pr29","nombre":"AGROMARKET SA DE CV","terminos":30,"nit":"0315-211098-101 -0","tel":"2453-6546","contacto":"CARLOS GUTIERREZ"},{"id":"pr30","nombre":"TIENDA MORENA SA DE CV","terminos":30,"nit":"0614-290472-002 -0","tel":"","contacto":""},{"id":"pr31","nombre":"ALMACENES VIDRI SA DE CV","terminos":0,"nit":"0210-191171-001-6","tel":"","contacto":""},{"id":"pr32","nombre":"SALVAPLASTIC SA DE CV","terminos":0,"nit":"0614-101264-003-8","tel":"","contacto":""},{"id":"pr33","nombre":"EMASAL SA DE CV","terminos":60,"nit":"0614-151282-003 -0","tel":"7862 4150","contacto":"ROBERTO NAVAS"},{"id":"pr34","nombre":"INDUSTRIAS GRAFICAS VIMTAZA S.A DE CV","terminos":30,"nit":"614-181084-006 -7","tel":"7852-3661","contacto":"SERGIO CLAVEL"},{"id":"pr35","nombre":"UNIEMPAQUES, S.A DE C.V","terminos":30,"nit":"0614-040408-106 -1","tel":"7859-8820","contacto":"ELMER LAINEZ"},{"id":"pr36","nombre":"CASA RIVAS SA DE CV","terminos":0,"nit":"0614-010769-002-2","tel":"2222-0964","contacto":"LUIS CHAVEZ"},{"id":"pr37","nombre":"TOTO S.A. DE C.V.","terminos":30,"nit":"0614-240585-002-5","tel":"7887 3404","contacto":"ROBERTO ROMERO"},{"id":"pr38","nombre":"MARIA ALEJANDRA GARCIA MANRRIQUE","terminos":30,"nit":"9741-240879-101 -0","tel":"7700 5013","contacto":"MARÍA ALEJANDRA GARCIA"},{"id":"pr39","nombre":"DISTRIBUCIONES CASTILLO, S.A DE C.V.","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr40","nombre":"OFIXPRES, S.A. DE C.V.","terminos":30,"nit":"0614-231092-106 -9","tel":"2288-7122","contacto":""},{"id":"pr41","nombre":"FREUND SA DE CV","terminos":0,"nit":"0614-010858-001-7","tel":"","contacto":""},{"id":"pr42","nombre":"PRINT TAPES,S.A DE CV","terminos":0,"nit":"0614-020703-105-2","tel":"","contacto":""},{"id":"pr43","nombre":"MANUFACTURAS CANAAN S.A DE C.V","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr44","nombre":"DOUGLAS CALDERON TREJO","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr45","nombre":"ANALI, S.A. DE C.V.","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr46","nombre":"CARLOS ORLANDO ROMERO CALLES","terminos":0,"nit":"0614-071159-007-4","tel":"2243-6571","contacto":""},{"id":"pr47","nombre":"DELMIRA DE LA CRUZ PARADA DE ORTIZ","terminos":30,"nit":"","tel":"","contacto":""},{"id":"pr48","nombre":"AGROBIO TEK EL SALVADOR, S.A DE C.V","terminos":30,"nit":"0614-290900-103 -0","tel":"2260-7669","contacto":""},{"id":"pr49","nombre":"ESCOBAS HERCULES, S.A. DE C.V.","terminos":0,"nit":"0614-210905-104-8","tel":"2222-9226","contacto":""},{"id":"pr50","nombre":"EL CENTRO TEXTIL, S.A. DE C.V.","terminos":30,"nit":"0614-010148-002 -9","tel":"2204-4600","contacto":""},{"id":"pr51","nombre":"PLASTICOS DIVERSOS, SA DE CV","terminos":30,"nit":"0614-040987-004 -5","tel":"7926 3641","contacto":"GUADALUPE"},{"id":"pr52","nombre":"EQUITEC SA DE CV","terminos":30,"nit":"0614-040492-102 -7","tel":"2278-4400","contacto":""},{"id":"pr53","nombre":"DISTRIBUIDORAMARANATHA, S.A. DE C.V.","terminos":0,"nit":"0614-051009-104-1","tel":"2234-0700","contacto":""}],"insumos":[{"id":"i1","codigo":"MP-001","nombre":"Calcio","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr1","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i2","codigo":"MP-002","nombre":"CT-40EJR","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr2","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i3","codigo":"MP-003","nombre":"Sorbato de Potasio","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr3","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i4","codigo":"MP-004","nombre":"Interfiber Fibra PF 90","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr4","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i5","codigo":"MP-005","nombre":"CT-50 VA","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr2","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i6","codigo":"MP-006","nombre":"Acido Citrico","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr3","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i7","codigo":"MP-007","nombre":"Gem Ice Cream Stabili.","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr3","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i8","codigo":"MP-008","nombre":"CT-50- TG","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr2","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i9","codigo":"MP-009","nombre":"CT-E10MA","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr2","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i10","codigo":"MP-010","nombre":"Citrato de Sodio","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr3","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i11","codigo":"MP-011","nombre":"Azucar Morena","cat":"Materia Prima","unidad":"kg","area":"Empleados","proveedorId":"pr5","provAlt":["pr3"],"stock":0,"min":0,"costo":0},{"id":"i12","codigo":"MP-012","nombre":"CT-50 HB-1","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr2","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i13","codigo":"MP-013","nombre":"Azucar Blanca","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr5","provAlt":["pr3"],"stock":0,"min":0,"costo":0},{"id":"i14","codigo":"MP-014","nombre":"Leche en Polvo","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr3","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i15","codigo":"MP-015","nombre":"Tocino","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i16","codigo":"MP-016","nombre":"Ajo","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr7","provAlt":["pr6"],"stock":0,"min":0,"costo":0},{"id":"i17","codigo":"MP-017","nombre":"Cebolla","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr7","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i18","codigo":"MP-018","nombre":"Base para crema","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr4","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i19","codigo":"MP-019","nombre":"Grasa Vegetal","cat":"Materia Prima","unidad":"lb","area":"Produccion","proveedorId":"pr8","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i20","codigo":"MP-020","nombre":"Sal","cat":"Materia Prima","unidad":"lb","area":"Produccion, Servicios Generales","proveedorId":"pr9","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i21","codigo":"MP-021","nombre":"Color para Grasa","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr10","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i22","codigo":"MP-022","nombre":"Color para Queso","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr10","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i23","codigo":"MP-023","nombre":"Cocoa","cat":"Materia Prima","unidad":"lb","area":"Produccion","proveedorId":"pr11","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i24","codigo":"MP-024","nombre":"Acido Citrico Crema","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr4","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i25","codigo":"MP-025","nombre":"Sabor Fresa","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i26","codigo":"MP-026","nombre":"Sabor Banano","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr12","provAlt":["pr6"],"stock":0,"min":0,"costo":0},{"id":"i27","codigo":"MP-027","nombre":"Sabor Vainilla","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr12","provAlt":["pr6"],"stock":0,"min":0,"costo":0},{"id":"i28","codigo":"MP-028","nombre":"Sabor pay de Aràndano","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i29","codigo":"MP-029","nombre":"Sabor pay de Calabaza","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i30","codigo":"MP-030","nombre":"Sabor Dulce de Leche","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i31","codigo":"MP-031","nombre":"Sabor a Pan de Jengibre","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i32","codigo":"MP-032","nombre":"Sabor Baileyes","cat":"Materia Prima","unidad":"gl","area":"Produccion","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i33","codigo":"MP-033","nombre":"Conos","cat":"Materia Prima","unidad":"u","area":"Tienda","proveedorId":"pr13","provAlt":["pr14"],"stock":0,"min":0,"costo":0},{"id":"i34","codigo":"MP-034","nombre":"Sabor Vainilla","cat":"Materia Prima","unidad":"kg","area":"Empleados","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i35","codigo":"MP-035","nombre":"Sabor Coco","cat":"Materia Prima","unidad":"kg","area":"Empleados","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i36","codigo":"MP-036","nombre":"Sabor Albahaca y Romero","cat":"Materia Prima","unidad":"kg","area":"Produccion","proveedorId":"pr6","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i37","codigo":"QU-001","nombre":"Acetona","cat":"Quimico","unidad":"gl","area":"Empaque, Laboratorio","proveedorId":"pr15","provAlt":["pr16"],"stock":0,"min":0,"costo":0},{"id":"i38","codigo":"QU-002","nombre":"Acido Sulfúrico","cat":"Quimico","unidad":"kg","area":"Laboratorio","proveedorId":"pr15","provAlt":["pr16"],"stock":0,"min":0,"costo":0},{"id":"i39","codigo":"QU-003","nombre":"Solvente","cat":"Quimico","unidad":"u","area":"Empaque","proveedorId":"pr17","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i40","codigo":"QU-004","nombre":"Alkemy HC-300","cat":"Quimico","unidad":"kg","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i41","codigo":"QU-005","nombre":"Alox Ultra","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i42","codigo":"QU-006","nombre":"Alshine Plus","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i43","codigo":"QU-007","nombre":"Innotrin","cat":"Quimico","unidad":"gl","area":"Servicios Generales","proveedorId":"pr19","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i44","codigo":"QU-008","nombre":"Actichlor","cat":"Quimico","unidad":"gl","area":"Laboratorio, Mantenimiento","proveedorId":"pr20","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i45","codigo":"QU-009","nombre":"BP 800","cat":"Quimico","unidad":"gl","area":"Laboratorio, Mantenimiento","proveedorId":"pr20","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i46","codigo":"QU-010","nombre":"CDB 92","cat":"Quimico","unidad":"gl","area":"Laboratorio, Mantenimiento","proveedorId":"pr20","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i47","codigo":"QU-011","nombre":"Chamaqua 777","cat":"Quimico","unidad":"gl","area":"Laboratorio, Mantenimiento","proveedorId":"pr20","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i48","codigo":"QU-012","nombre":"Chamaqua 100","cat":"Quimico","unidad":"gl","area":"Laboratorio, Mantenimiento","proveedorId":"pr20","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i49","codigo":"QU-013","nombre":"Chamaqua 900","cat":"Quimico","unidad":"gl","area":"Laboratorio, Mantenimiento","proveedorId":"pr20","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i50","codigo":"QU-014","nombre":"Clean Foam C","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i51","codigo":"QU-015","nombre":"Cloro granulado","cat":"Quimico","unidad":"kg","area":"Servicios Generales","proveedorId":"pr21","provAlt":["pr16"],"stock":0,"min":0,"costo":0},{"id":"i52","codigo":"QU-016","nombre":"CS-CIP 204","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i53","codigo":"QU-017","nombre":"Detergente","cat":"Quimico","unidad":"kg","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr8","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i54","codigo":"QU-018","nombre":"Desengrasante/Stripper","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i55","codigo":"QU-019","nombre":"Bacter Clean","cat":"Quimico","unidad":"gl","area":"Produccion","proveedorId":"pr22","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i56","codigo":"QU-020","nombre":"Saniclor Plus","cat":"Quimico","unidad":"kg","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i57","codigo":"QU-021","nombre":"Saniquat","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i58","codigo":"QU-022","nombre":"Sanifoam Quat A","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i59","codigo":"QU-023","nombre":"Biosoap","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i60","codigo":"QU-024","nombre":"Ultra Quat G","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i61","codigo":"QU-025","nombre":"Handsoft A","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i62","codigo":"QU-026","nombre":"Stone Out Plus","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i63","codigo":"QU-027","nombre":"Lysol","cat":"Quimico","unidad":"u","area":"Gerencia","proveedorId":"pr23","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i64","codigo":"QU-028","nombre":"Deo Lemon","cat":"Quimico","unidad":"L","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i65","codigo":"QU-029","nombre":"Drumsol","cat":"Quimico","unidad":"gl","area":"PTAR","proveedorId":"pr24","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i66","codigo":"QU-030","nombre":"Floor control","cat":"Quimico","unidad":"gl","area":"PTAR","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i67","codigo":"QU-031","nombre":"Hidroxido de sodio","cat":"Quimico","unidad":"kg","area":"PTAR","proveedorId":"pr25","provAlt":["pr21","pr16"],"stock":0,"min":0,"costo":0},{"id":"i68","codigo":"QU-032","nombre":"Policloruro de Aluminio","cat":"Quimico","unidad":"kg","area":"PTAR","proveedorId":"pr25","provAlt":["pr21","pr16"],"stock":0,"min":0,"costo":0},{"id":"i69","codigo":"QU-033","nombre":"Kuriflock","cat":"Quimico","unidad":"kg","area":"PTAR","proveedorId":"pr25","provAlt":["pr21","pr16"],"stock":0,"min":0,"costo":0},{"id":"i70","codigo":"QU-034","nombre":"Mrx 70","cat":"Quimico","unidad":"gl","area":"Servicios Generales, Mantenimiento","proveedorId":"pr20","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i71","codigo":"QU-035","nombre":"Supreme","cat":"Quimico","unidad":"gl","area":"Produccion, Limpieza","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i72","codigo":"QU-036","nombre":"Tinta","cat":"Quimico","unidad":"u","area":"Empaque","proveedorId":"pr17","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i73","codigo":"QU-037","nombre":"Metal Shine","cat":"Quimico","unidad":"L","area":"Empaque, Mantenimiento","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i74","codigo":"QU-038","nombre":"SL 20000","cat":"Quimico","unidad":"gl","area":"PTAR","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i75","codigo":"QU-039","nombre":"Ultra Quat","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i76","codigo":"QU-040","nombre":"Microcat ST","cat":"Quimico","unidad":"u","area":"PTAR","proveedorId":"pr26","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i77","codigo":"QU-041","nombre":"Microcat DNT","cat":"Quimico","unidad":"u","area":"PTAR","proveedorId":"pr26","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i78","codigo":"QU-042","nombre":"Super Drain","cat":"Quimico","unidad":"gl","area":"PTAR","proveedorId":"pr20","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i79","codigo":"QU-043","nombre":"Sanifoam A","cat":"Quimico","unidad":"gl","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr18","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i80","codigo":"MC-001","nombre":"Guantes Nitrilo S","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr28"],"stock":0,"min":0,"costo":0},{"id":"i81","codigo":"MC-002","nombre":"Guantes Talla M","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr28"],"stock":0,"min":0,"costo":0},{"id":"i82","codigo":"MC-003","nombre":"Guantes Talla L","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr28"],"stock":0,"min":0,"costo":0},{"id":"i83","codigo":"MC-004","nombre":"Alcohol","cat":"Materiales de consumo","unidad":"gl","area":"Servicios Generales, Laboratorio","proveedorId":"pr15","provAlt":["pr16"],"stock":0,"min":0,"costo":0},{"id":"i84","codigo":"MC-005","nombre":"Cinturones","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque, Mantenimiento, Bodega PT, Motoristas,…","proveedorId":"pr27","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i85","codigo":"MC-006","nombre":"Cepillo Estrella","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque, Limpieza","proveedorId":"pr29","provAlt":["pr27"],"stock":0,"min":0,"costo":0},{"id":"i86","codigo":"MC-007","nombre":"Cepillo tipo plancha","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque, Limpieza","proveedorId":"pr29","provAlt":["pr27"],"stock":0,"min":0,"costo":0},{"id":"i87","codigo":"MC-008","nombre":"Cepillo p/ detallado","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque, Limpieza","proveedorId":"pr29","provAlt":["pr27"],"stock":0,"min":0,"costo":0},{"id":"i88","codigo":"MC-009","nombre":"Cepillo para inodoro","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr29","provAlt":["pr27"],"stock":0,"min":0,"costo":0},{"id":"i89","codigo":"MC-010","nombre":"Colador plastico","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr31","pr32"],"stock":0,"min":0,"costo":0},{"id":"i90","codigo":"MC-011","nombre":"Coladores de Acero Inoxidable 20 cm","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i91","codigo":"MC-012","nombre":"Coladores de Acero Inoxidable 10 \" (25 cm)","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i92","codigo":"MC-013","nombre":"Cucharones","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i93","codigo":"MC-014","nombre":"Espatulas Silicon 4\"","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i94","codigo":"MC-015","nombre":"Espatulas Plasticas","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i95","codigo":"MC-016","nombre":"Lava Pachas","cat":"Materiales de consumo","unidad":"u","area":"Recepcion de Leche, Laboratorio","proveedorId":"pr30","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i96","codigo":"MC-017","nombre":"Tirro","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr33","provAlt":["pr34","pr35"],"stock":0,"min":0,"costo":0},{"id":"i97","codigo":"MC-018","nombre":"Mascones Verdes","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr23","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i98","codigo":"MC-019","nombre":"Mascones Azules","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr29","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i99","codigo":"MC-020","nombre":"Redecillas","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr28"],"stock":0,"min":0,"costo":0},{"id":"i100","codigo":"MC-021","nombre":"Franellas","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr27","provAlt":["pr28"],"stock":0,"min":0,"costo":0},{"id":"i101","codigo":"MC-022","nombre":"Atomizadores 1 Lt","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr28"],"stock":0,"min":0,"costo":0},{"id":"i102","codigo":"MC-023","nombre":"Atomizadores Celestes","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr31","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i103","codigo":"MC-024","nombre":"Cuerdas","cat":"Materiales de consumo","unidad":"u","area":"Empaque","proveedorId":"pr36","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i104","codigo":"MC-025","nombre":"Cubre Bota","cat":"Materiales de consumo","unidad":"u","area":"Visitas","proveedorId":"pr27","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i105","codigo":"MC-026","nombre":"Guantes Nitrilo 8\" Verde","cat":"Materiales de consumo","unidad":"u","area":"Empaque","proveedorId":"pr27","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i106","codigo":"MC-027","nombre":"Guantes termicos negros","cat":"Materiales de consumo","unidad":"u","area":"Empaque","proveedorId":"pr27","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i107","codigo":"MC-028","nombre":"Bol. gabacha 1","cat":"Materiales de consumo","unidad":"paq","area":"Tienda","proveedorId":"pr37","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i108","codigo":"MC-029","nombre":"Bol. gabacha 2","cat":"Materiales de consumo","unidad":"paq","area":"Tienda","proveedorId":"pr37","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i109","codigo":"MC-030","nombre":"Bol. gabacha 3","cat":"Materiales de consumo","unidad":"paq","area":"Tienda","proveedorId":"pr37","provAlt":["pr38"],"stock":0,"min":0,"costo":0},{"id":"i110","codigo":"MC-031","nombre":"Bol.Trans. 5x8","cat":"Materiales de consumo","unidad":"paq","area":"Produccion, Empaque, Laboratorio","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i111","codigo":"MC-032","nombre":"Bol.trans. 6x10","cat":"Materiales de consumo","unidad":"paq","area":"Produccion, Empaque, Laboratorio","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i112","codigo":"MC-033","nombre":"Bol.trans.7X11","cat":"Materiales de consumo","unidad":"paq","area":"Produccion, Empaque, Laboratorio","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i113","codigo":"MC-034","nombre":"Bol.Transparente 4x6","cat":"Materiales de consumo","unidad":"paq","area":"Produccion, Empaque, Laboratorio","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i114","codigo":"MC-035","nombre":"Bol.para Hielo","cat":"Materiales de consumo","unidad":"paq","area":"Produccion, Empaque, Laboratorio","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i115","codigo":"MC-036","nombre":"Bol.trans.m.Jard.","cat":"Materiales de consumo","unidad":"paq","area":"Servicios Generales, PTAR","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i116","codigo":"MC-037","nombre":"Bol.Para B.Gran.","cat":"Materiales de consumo","unidad":"paq","area":"Servicios Generales, PTAR","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i117","codigo":"MC-038","nombre":"Bol.Para B.Gran.Negra","cat":"Materiales de consumo","unidad":"paq","area":"Servicios Generales, PTAR","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i118","codigo":"EM-001","nombre":"Polipel","cat":"Material de Empaque","unidad":"paq","area":"Produccion, Empaque","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i119","codigo":"MC-039","nombre":"Bol.trans.12X18","cat":"Materiales de consumo","unidad":"paq","area":"Produccion","proveedorId":"pr38","provAlt":["pr39","pr37"],"stock":0,"min":0,"costo":0},{"id":"i120","codigo":"MC-040","nombre":"Cepillos lavado de botas","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i121","codigo":"MC-041","nombre":"Delantales Plasticos Super Tuff blanco","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i122","codigo":"MC-042","nombre":"Delantales Plasticos Super Tuff azul","cat":"Materiales de consumo","unidad":"u","area":"Lavado de Moldes","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i123","codigo":"MC-043","nombre":"Delantales Plasticos Super Tuff amarillo","cat":"Materiales de consumo","unidad":"u","area":"Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i124","codigo":"MC-044","nombre":"Delantales Plasticos Super Tuff anaranjado","cat":"Materiales de consumo","unidad":"u","area":"","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i125","codigo":"MC-045","nombre":"Delantales Plasticos Super Tuff verde","cat":"Materiales de consumo","unidad":"u","area":"","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i126","codigo":"MC-046","nombre":"Delantales Plasticos Super Tuff rojo","cat":"Materiales de consumo","unidad":"u","area":"Recepcion de Leche","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i127","codigo":"MC-047","nombre":"Cuchillos mango Blanco","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr29"],"stock":0,"min":0,"costo":0},{"id":"i128","codigo":"MC-048","nombre":"Cuchillos mango Amarillo","cat":"Materiales de consumo","unidad":"u","area":"Empaque","proveedorId":"pr30","provAlt":["pr29"],"stock":0,"min":0,"costo":0},{"id":"i129","codigo":"MC-049","nombre":"Cuchillos mango Azul","cat":"Materiales de consumo","unidad":"u","area":"","proveedorId":"pr30","provAlt":["pr29"],"stock":0,"min":0,"costo":0},{"id":"i130","codigo":"MC-050","nombre":"Cucharas/desechables","cat":"Materiales de consumo","unidad":"u","area":"Tienda, Visitas, Personal, Produccion, Laboratorio","proveedorId":"pr40","provAlt":["pr38"],"stock":0,"min":0,"costo":0},{"id":"i131","codigo":"MC-051","nombre":"Gafas Protectoras","cat":"Materiales de consumo","unidad":"u","area":"Mantenimiento","proveedorId":"pr27","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i132","codigo":"MC-052","nombre":"Tapones p/ oidos","cat":"Materiales de consumo","unidad":"u","area":"Mantenimiento","proveedorId":"pr27","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i133","codigo":"MC-053","nombre":"Cepillo Lavado de uñas","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i134","codigo":"MC-054","nombre":"Cepillo p/tanque","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i135","codigo":"MC-055","nombre":"Escoba Suave","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr29","provAlt":["pr30"],"stock":0,"min":0,"costo":0},{"id":"i136","codigo":"MC-056","nombre":"Escobas(Vikan)","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr29","provAlt":["pr30"],"stock":0,"min":0,"costo":0},{"id":"i137","codigo":"MC-057","nombre":"Cepillos/piso polipolitileno","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i138","codigo":"MC-058","nombre":"Escoba Corriente","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr29","provAlt":["pr30"],"stock":0,"min":0,"costo":0},{"id":"i139","codigo":"MC-059","nombre":"Jalador de mesa/pequeño","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i140","codigo":"MC-060","nombre":"Jalador Higienico","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i141","codigo":"MC-061","nombre":"Jalador Higienico doble esponja","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i142","codigo":"MC-062","nombre":"Cepillo/ Remover Grasa","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i143","codigo":"MC-063","nombre":"Mangas plastica","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i144","codigo":"MC-064","nombre":"Pistolas para Mangueras","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales, Produccion, Empaque, Recepcion de Lec…","proveedorId":"pr31","provAlt":["pr41"],"stock":0,"min":0,"costo":0},{"id":"i145","codigo":"MC-065","nombre":"Terminal Macho/Mangueras","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales, Produccion, Empaque, Recepcion de Lec…","proveedorId":"pr31","provAlt":["pr41"],"stock":0,"min":0,"costo":0},{"id":"i146","codigo":"MC-066","nombre":"Terminal Hembra/Mangueras","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales, Produccion, Empaque, Recepcion de Lec…","proveedorId":"pr31","provAlt":["pr41"],"stock":0,"min":0,"costo":0},{"id":"i147","codigo":"MC-067","nombre":"Union p/ Manguera","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales, Produccion, Empaque, Recepcion de Lec…","proveedorId":"pr31","provAlt":["pr41"],"stock":0,"min":0,"costo":0},{"id":"i148","codigo":"MC-068","nombre":"Piton metalico","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales, Produccion, Empaque, Recepcion de Lec…","proveedorId":"pr31","provAlt":["pr41"],"stock":0,"min":0,"costo":0},{"id":"i149","codigo":"MC-069","nombre":"Capa/ Lluvia","cat":"Materiales de consumo","unidad":"u","area":"Motoristas, Recepcion de Leche","proveedorId":"pr27","provAlt":["pr31","pr41"],"stock":0,"min":0,"costo":0},{"id":"i150","codigo":"MC-070","nombre":"Servilletas","cat":"Materiales de consumo","unidad":"u","area":"Tienda, Visitas","proveedorId":"pr40","provAlt":["pr38","pr39"],"stock":0,"min":0,"costo":0},{"id":"i151","codigo":"MC-071","nombre":"Tape","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr33","provAlt":["pr35","pr42"],"stock":0,"min":0,"costo":0},{"id":"i152","codigo":"MC-072","nombre":"Papel Toalla","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque, Limpieza, Laboratorio, Servicios Gene…","proveedorId":"pr40","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i153","codigo":"MC-073","nombre":"Papel Higiénico","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr40","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i154","codigo":"MC-074","nombre":"Esquinero para tarima","cat":"Materiales de consumo","unidad":"u","area":"Bodega PT","proveedorId":"pr35","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i155","codigo":"UN-001","nombre":"Camisetas M","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i156","codigo":"UN-002","nombre":"Camisetas S","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i157","codigo":"UN-003","nombre":"Camisetas XS","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i158","codigo":"UN-004","nombre":"Camisetas L","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i159","codigo":"UN-005","nombre":"Camisetas XL","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i160","codigo":"UN-006","nombre":"Camisetas 2XL","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i161","codigo":"UN-007","nombre":"Camisetas sin Numero Blancas","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i162","codigo":"UN-008","nombre":"Camisetas 3XL","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i163","codigo":"UN-009","nombre":"Camisetas Azules S","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i164","codigo":"UN-010","nombre":"Camisetas Azules XS","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i165","codigo":"UN-011","nombre":"Camisetas Azules M","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i166","codigo":"UN-012","nombre":"Camisetas Azules L","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i167","codigo":"UN-013","nombre":"Pantalones Blancos","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i168","codigo":"UN-014","nombre":"Gabachas de Tela","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr43","provAlt":["pr44"],"stock":0,"min":0,"costo":0},{"id":"i169","codigo":"UN-015","nombre":"Botas Blancas/PID","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr29"],"stock":0,"min":0,"costo":0},{"id":"i170","codigo":"UN-016","nombre":"Botas Blancas con cubo/PID","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr29"],"stock":0,"min":0,"costo":0},{"id":"i171","codigo":"UN-017","nombre":"Botas Negras/ PID","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr29"],"stock":0,"min":0,"costo":0},{"id":"i172","codigo":"UN-018","nombre":"Botas Negras Cubo/Agromark","cat":"Uniformes","unidad":"u","area":"Produccion, Recepcion de Leche, Lavado de moldes, Servicio…","proveedorId":"pr27","provAlt":["pr29"],"stock":0,"min":0,"costo":0},{"id":"i173","codigo":"MC-075","nombre":"Bobinas","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque, Tienda, Bodega PT","proveedorId":"pr33","provAlt":["pr35"],"stock":0,"min":0,"costo":0},{"id":"i174","codigo":"MC-076","nombre":"Proveta","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Laboratorio","proveedorId":"pr45","provAlt":["pr46"],"stock":0,"min":0,"costo":0},{"id":"i175","codigo":"MC-077","nombre":"Picetas","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Laboratorio","proveedorId":"pr45","provAlt":["pr46"],"stock":0,"min":0,"costo":0},{"id":"i176","codigo":"MC-078","nombre":"Baterias AA","cat":"Materiales de consumo","unidad":"u","area":"Mantenimiento","proveedorId":"pr23","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i177","codigo":"MC-079","nombre":"Baterias Tipo C","cat":"Materiales de consumo","unidad":"u","area":"Mantenimiento","proveedorId":"pr23","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i178","codigo":"MC-080","nombre":"Baterias AAA","cat":"Materiales de consumo","unidad":"u","area":"Mantenimiento","proveedorId":"pr23","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i179","codigo":"MC-081","nombre":"Bateria 9 V","cat":"Materiales de consumo","unidad":"u","area":"Mantenimiento","proveedorId":"pr23","provAlt":["pr31"],"stock":0,"min":0,"costo":0},{"id":"i180","codigo":"MC-082","nombre":"Candados","cat":"Materiales de consumo","unidad":"u","area":"Motoristas","proveedorId":"pr31","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i181","codigo":"UN-019","nombre":"Gorro Tela (Mujeres)","cat":"Uniformes","unidad":"u","area":"Empaque","proveedorId":"pr47","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i182","codigo":"UN-020","nombre":"Gorro Tela (Hombres)","cat":"Uniformes","unidad":"u","area":"Produccion","proveedorId":"pr47","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i183","codigo":"MC-083","nombre":"Termometro","cat":"Materiales de consumo","unidad":"u","area":"Motoristas, Laboratorio, Produccion","proveedorId":"pr45","provAlt":["pr48","pr46"],"stock":0,"min":0,"costo":0},{"id":"i184","codigo":"MC-084","nombre":"Agua destilada","cat":"Materiales de consumo","unidad":"gl","area":"Laboratorio","proveedorId":"pr27","provAlt":["pr16"],"stock":0,"min":0,"costo":0},{"id":"i185","codigo":"MC-085","nombre":"Huacal Plastico #2","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i186","codigo":"MC-086","nombre":"Huacal Plastico #4","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i187","codigo":"MC-087","nombre":"Huacal Plastico #7","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i188","codigo":"MC-088","nombre":"Huacal Roxy 511","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i189","codigo":"MC-089","nombre":"Huacal Plastico 80 Lt","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i190","codigo":"MC-090","nombre":"Huacal Alumino #35","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i191","codigo":"MC-091","nombre":"Recipiente Inox","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i192","codigo":"MC-092","nombre":"Huacal Alumino #70","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i193","codigo":"MC-093","nombre":"Cesta caladas","cat":"Materiales de consumo","unidad":"u","area":"Bodega PT, Produccion, Empaque","proveedorId":"pr19","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i194","codigo":"MC-094","nombre":"Cesta calada (agujeros grandes)","cat":"Materiales de consumo","unidad":"u","area":"Bodega PT, Produccion, Empaque","proveedorId":"pr19","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i195","codigo":"MC-095","nombre":"Baldes 2.5 lt","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr32"],"stock":0,"min":0,"costo":0},{"id":"i196","codigo":"MC-096","nombre":"Baldes 10 lt","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr32"],"stock":0,"min":0,"costo":0},{"id":"i197","codigo":"MC-097","nombre":"Baldes 22 lt","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr32"],"stock":0,"min":0,"costo":0},{"id":"i198","codigo":"MC-098","nombre":"Basurero Pedal","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i199","codigo":"MC-099","nombre":"Cubetas blancas 5 Gl","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":["pr32"],"stock":0,"min":0,"costo":0},{"id":"i200","codigo":"MC-100","nombre":"Cubetas amarillas 5 Gl","cat":"Materiales de consumo","unidad":"u","area":"Empaque","proveedorId":"pr30","provAlt":["pr32"],"stock":0,"min":0,"costo":0},{"id":"i201","codigo":"MC-101","nombre":"Cubetas Azules 5 Gl","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr30","provAlt":["pr32"],"stock":0,"min":0,"costo":0},{"id":"i202","codigo":"MC-102","nombre":"Cepillos lavado de botas","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr49","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i203","codigo":"MC-103","nombre":"Trapeador","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i204","codigo":"MC-104","nombre":"Trapeador(corriente)","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i205","codigo":"MC-105","nombre":"Palas/recogedor","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i206","codigo":"MC-106","nombre":"Palas corrientes","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i207","codigo":"MC-107","nombre":"Escobillon","cat":"Materiales de consumo","unidad":"u","area":"Recepcion de Leche, Produccion","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i208","codigo":"MC-108","nombre":"Cola de zorrillo Intercambiable","cat":"Materiales de consumo","unidad":"u","area":"Recepcion de Leche, Produccion","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i209","codigo":"MC-109","nombre":"Mango 1.50 m","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i210","codigo":"MC-110","nombre":"Mango 1 m","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i211","codigo":"MC-111","nombre":"Mango Trapeador (corrirnte)","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr29","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i212","codigo":"MC-112","nombre":"Manta Cruda","cat":"Materiales de consumo","unidad":"yd","area":"Produccion","proveedorId":"pr50","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i213","codigo":"MC-113","nombre":"Manta Tricot","cat":"Materiales de consumo","unidad":"yd","area":"Produccion","proveedorId":"pr50","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i214","codigo":"MC-114","nombre":"Palas/Blancas(Tinas)","cat":"Materiales de consumo","unidad":"u","area":"Servicios Generales","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i215","codigo":"MC-115","nombre":"Caja Plastica Aero 6 Lt","cat":"Materiales de consumo","unidad":"u","area":"Bodega Seca","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i216","codigo":"MC-116","nombre":"Tarro 321-R 2 onz","cat":"Materiales de consumo","unidad":"u","area":"Tienda","proveedorId":"pr51","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i217","codigo":"MC-117","nombre":"Tazas Medidoras","cat":"Materiales de consumo","unidad":"u","area":"Bodega Seca","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i218","codigo":"MC-118","nombre":"Mascarillas de Tela","cat":"Materiales de consumo","unidad":"u","area":"Produccion, Empaque","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i219","codigo":"MC-119","nombre":"Bandejas de Aluminio","cat":"Materiales de consumo","unidad":"u","area":"Produccion","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i220","codigo":"MC-120","nombre":"Pala especiera","cat":"Materiales de consumo","unidad":"u","area":"Bodega Seca","proveedorId":"pr30","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i221","codigo":"MC-121","nombre":"Solución salina normal 0.90%","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr48","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i222","codigo":"MC-122","nombre":"Petrifilm Env Listeria","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr25","provAlt":["pr52"],"stock":0,"min":0,"costo":0},{"id":"i223","codigo":"MC-123","nombre":"Petrifilm YNM (Mohos y Levaduras)","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr25","provAlt":["pr52"],"stock":0,"min":0,"costo":0},{"id":"i224","codigo":"MC-124","nombre":"Petrifilm Enterobacterias","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr25","provAlt":["pr52"],"stock":0,"min":0,"costo":0},{"id":"i225","codigo":"MC-125","nombre":"Petrifilm Staph Enterobacterias","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr25","provAlt":["pr52"],"stock":0,"min":0,"costo":0},{"id":"i226","codigo":"MC-126","nombre":"Petrifilm Staph Express","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr25","provAlt":["pr52"],"stock":0,"min":0,"costo":0},{"id":"i227","codigo":"MC-127","nombre":"Petrifilm Rapid Enterobacterias","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr25","provAlt":["pr52"],"stock":0,"min":0,"costo":0},{"id":"i228","codigo":"MC-128","nombre":"Hisopos Veriwab 10 ml","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr48","provAlt":["pr52"],"stock":0,"min":0,"costo":0},{"id":"i229","codigo":"MC-129","nombre":"Bolsa esteril para muestra 18 onz","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr52","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i230","codigo":"MC-130","nombre":"Bolsa esteril para muestra 4 onz","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr52","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i231","codigo":"MC-131","nombre":"Agar Manitol 500 g","cat":"Materiales de consumo","unidad":"u","area":"Laboratorio","proveedorId":"pr48","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i232","codigo":"MC-132","nombre":"Jeringas 10 ml 22\"x1-1/2","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr53","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i233","codigo":"MC-133","nombre":"Jeringas 3 ml 22\"x1-1/2","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr53","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i234","codigo":"MC-134","nombre":"Kit de pruebas rápidas de Betalactámicos, Tetraciclinas y Sulfonamidas","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr52","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i235","codigo":"MC-135","nombre":"Kit de Lactoscan","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr48","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i236","codigo":"MC-136","nombre":"Hisopos Caldo Lethen","cat":"Materiales de consumo","unidad":"cajas","area":"Laboratorio","proveedorId":"pr48","provAlt":[],"stock":0,"min":0,"costo":0},{"id":"i237","codigo":"MC-137","nombre":"Tiras de cloro","cat":"Materiales de consumo","unidad":"u","area":"Laboratorio","proveedorId":"pr48","provAlt":["pr18"],"stock":0,"min":0,"costo":0}]};
+function seedDemo(){
+  store.proveedores = SEED.proveedores.map(p=>({...p}));
+  store.insumos = SEED.insumos.map(i=>({...i}));
+  store.ordenes = [];
+  store.movimientos = [];
+}
+
+/* ----- persistencia ----- */
+const COLS=['proveedores','insumos','ordenes','movimientos'];
+async function loadAll(){
+  if(USE_FB){
+    for(const c of COLS){
+      const snap = await fdb.collection(c).get();
+      store[c] = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    }
+    if(store.proveedores.length===0){ seedDemo(); for(const c of COLS) for(const it of store[c]){const {id,...rest}=it; await fdb.collection(c).doc(id).set(rest);} }
+    COLS.forEach(c=> fdb.collection(c).onSnapshot(s=>{ store[c]=s.docs.map(d=>({id:d.id,...d.data()})); render(); }));
+  }else{
+    seedDemo();
+  }
+}
+async function save(col, obj){
+  const i = store[col].findIndex(x=>x.id===obj.id);
+  if(i>=0) store[col][i]=obj; else store[col].push(obj);
+  if(USE_FB){ const {id,...rest}=obj; await fdb.collection(col).doc(id).set(rest); }
+}
+const uid = ()=> Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ============================================================
+   ESTADO DE SESIÓN + NAVEGACIÓN
+   ============================================================ */
+let session = null; // {role, name}
+let active = null;
+
+const ROLES = {
+  compras:{ name:'Encargada de compras', short:'Compras', av:'C', tabs:[
+    ['dash','Resumen'],['ordenes','Órdenes de compra'],['proveedores','Proveedores'],['pagar','Cuentas por pagar'],['inv','Inventario'] ]},
+  bodega:{ name:'Encargado de bodega', short:'Bodega', av:'B', tabs:[
+    ['recep','Recepciones'],['salidas','Salidas'],['inv','Inventario'],['kardex','Kardex'] ]},
+  admin:{ name:'Administrador', short:'Admin', av:'L', tabs:[
+    ['dash','Resumen'],['ordenes','Órdenes'],['proveedores','Proveedores'],['pagar','Por pagar'],['recep','Recepciones'],['salidas','Salidas'],['inv','Inventario'],['kardex','Kardex'] ]}
+};
+
+let appReady=false;
+async function enterApp(role){
+  if(appReady) return; appReady=true;
+  session = {role, name:ROLES[role].name};
+  await loadAll();
+  document.getElementById('login').style.display='none';
+  document.getElementById('app').style.display='block';
+  document.getElementById('whoName').textContent = ROLES[role].short;
+  document.getElementById('whoRole').textContent = ROLES[role].name;
+  document.getElementById('whoAv').textContent = ROLES[role].av;
+  buildNav();
+  active = ROLES[role].tabs[0][0];
+  render();
+}
+function entrar(role){ enterApp(role); }   // modo demo
+
+async function doLogin(){
+  const email=document.getElementById('lg_email').value.trim().toLowerCase();
+  const pass=document.getElementById('lg_pass').value;
+  const err=document.getElementById('lg_err'), btn=document.getElementById('lg_btn');
+  err.textContent='';
+  if(!email||!pass){ err.textContent='Escribí tu correo y contraseña.'; return; }
+  if(!USERS[email]){ err.textContent='Ese correo no tiene un rol asignado en la app.'; return; }
+  btn.textContent='Entrando...'; btn.disabled=true;
+  try{
+    await fauth.signInWithEmailAndPassword(email,pass);
+  }catch(e){
+    const m={'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/wrong-password':'Contraseña incorrecta.','auth/user-not-found':'Ese usuario no existe en Firebase.','auth/invalid-email':'Correo inválido.','auth/too-many-requests':'Demasiados intentos. Esperá un momento.','auth/network-request-failed':'Sin conexión a internet.'};
+    err.textContent = m[e.code] || ('Error: '+(e.code||e.message));
+    btn.textContent='Entrar'; btn.disabled=false;
+  }
+}
+function resetToLogin(){
+  appReady=false; session=null;
+  document.getElementById('app').style.display='none';
+  document.getElementById('login').style.display='flex';
+  const p=document.getElementById('lg_pass'); if(p)p.value='';
+  const b=document.getElementById('lg_btn'); if(b){b.textContent='Entrar';b.disabled=false;}
+}
+function salir(){ if(USE_FB && fauth){ fauth.signOut(); } resetToLogin(); }
+
+/* Arranque: login real si Firebase está configurado, si no modo demo */
+(function boot(){
+  if(USE_FB && fauth){
+    document.getElementById('loginForm').style.display='block';
+    document.getElementById('demoRoles').style.display='none';
+    fauth.onAuthStateChanged(user=>{
+      if(user){
+        const role=USERS[(user.email||'').toLowerCase()];
+        if(role){ enterApp(role); }
+        else { document.getElementById('lg_err').textContent='Tu correo no tiene rol asignado en la app.'; fauth.signOut(); }
+      } else { resetToLogin(); }
+    });
+  }
+})();
+
+function buildNav(){
+  const nav=document.getElementById('nav'); nav.innerHTML='';
+  ROLES[session.role].tabs.forEach(([id,label])=>{
+    const b=document.createElement('button');
+    b.dataset.tab=id; b.textContent=label;
+    if(id==='recep'){ const n=ordenesPendientes().length; if(n) b.innerHTML+=` <span class="badge">${n}</span>`; }
+    b.onclick=()=>{active=id; render();};
+    nav.appendChild(b);
+  });
+}
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+const fmt = n => '$'+(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtN = n => (n||0).toLocaleString('en-US');
+const prov = id => store.proveedores.find(p=>p.id===id)||{};
+const insumo = id => store.insumos.find(i=>i.id===id)||{};
+const ocTotal = o => o.items.reduce((s,it)=>s+it.cant*it.costo,0);
+const termTxt = t => t===0?'Contado':t+' días';
+const ordenesPendientes = ()=> store.ordenes.filter(o=>o.estado==='enviada');
+const insumosDe = pid => store.insumos.filter(i=>i.proveedorId===pid||(i.provAlt||[]).includes(pid)).length;
+function fecha(d){ const x=new Date(d+'T00:00'); return x.toLocaleDateString('es-SV',{day:'2-digit',month:'short'}); }
+function vencimiento(o){ const f=new Date(o.fecha+'T00:00'); f.setDate(f.getDate()+(o.terminos||0)); return f; }
+function diasPara(d){ return Math.ceil((d - new Date(new Date().toDateString()))/86400000); }
+
+function cuentasPorPagar(){
+  return store.ordenes.filter(o=>o.estado==='recibida' && !o.pagada).map(o=>({
+    o, monto:ocTotal(o), vence:vencimiento(o)
+  }));
+}
+
+function toast(msg){
+  const t=document.getElementById('toast'); document.getElementById('toastMsg').textContent=msg;
+  t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2400);
+}
+
+/* ============================================================
+   RENDER MASTER
+   ============================================================ */
+function render(){
+  if(!session) return;
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===active));
+  buildNav(); document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===active));
+  const v=document.getElementById('view');
+  const map={dash:vDash,ordenes:vOrdenes,proveedores:vProveedores,pagar:vPagar,inv:vInv,recep:vRecep,salidas:vSalidas,kardex:vKardex};
+  v.innerHTML = (map[active]||vDash)();
+}
+
+function head(title, sub, btn){
+  return `<div class="page-head"><div><h2>${title}</h2><p>${sub}</p></div>${btn||''}</div>`;
+}
+function plusBtn(label,fn){ return `<button class="btn" onclick="${fn}"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14"/></svg>${label}</button>`; }
+function emptyState(icon,t,s){ return `<div class="empty">${icon}<b>${t}</b><span>${s}</span></div>`; }
+
+/* ---------- COMPRAS: RESUMEN ---------- */
+function vDash(){
+  const abiertas = ordenesPendientes().length;
+  const cxp = cuentasPorPagar();
+  const totalCxp = cxp.reduce((s,c)=>s+c.monto,0);
+  const venceMes = cxp.filter(c=>diasPara(c.vence)<=30).reduce((s,c)=>s+c.monto,0);
+  const bajos = store.insumos.filter(i=>i.stock<i.min);
+  return head('Resumen','Estado general de compras e inventario')+`
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Órdenes abiertas</div><div class="val num">${abiertas}</div><div class="foot">esperando recepción</div></div>
+    <div class="kpi amber"><div class="lbl">Por pagar (30 días)</div><div class="val num">${fmt(venceMes)}</div><div class="foot">${cxp.length} factura(s) pendiente(s)</div></div>
+    <div class="kpi ${bajos.length?'red':'green'}"><div class="lbl">Insumos bajo mínimo</div><div class="val num">${bajos.length}</div><div class="foot ${bajos.length?'alert':''}">${bajos.length?'requieren reposición':'stock saludable'}</div></div>
+    <div class="kpi green"><div class="lbl">Total por pagar</div><div class="val num">${fmt(totalCxp)}</div><div class="foot">saldo a proveedores</div></div>
+  </div>
+  ${bajos.length?`
+  <div class="panel">
+    <div class="panel-head"><h3>Reposición sugerida</h3><span class="hint">insumos por debajo del mínimo</span></div>
+    <table><thead><tr><th>Insumo</th><th class="r">Stock</th><th class="r">Mínimo</th><th>Nivel</th><th></th></tr></thead><tbody>
+    ${bajos.map(i=>`<tr>
+      <td><div class="t-main">${i.nombre}</div><div class="t-sub mono">${i.codigo} · ${i.cat}</div></td>
+      <td class="r num">${fmtN(i.stock)} ${i.unidad}</td>
+      <td class="r num">${fmtN(i.min)} ${i.unidad}</td>
+      <td>${stockBar(i)}</td>
+      <td class="r"><span class="chip c-red">Bajo</span></td>
+    </tr>`).join('')}
+    </tbody></table>
+  </div>`:''}
+  <div class="panel">
+    <div class="panel-head"><h3>Órdenes recientes</h3>${plusBtn('Nueva orden','openOrden()')}</div>
+    ${tablaOrdenes(store.ordenes.slice().reverse().slice(0,5))}
+  </div>`;
+}
+function stockBar(i){
+  if(!i.min){ const p=i.stock>0?100:0; return `<div class="stockbar"><i style="width:${p}%"></i></div>`; }
+  const pct=Math.min(100, Math.round(i.stock/(i.min*1.6)*100));
+  const cls = i.stock<i.min?'low':(i.stock<i.min*1.25?'mid':'');
+  return `<div class="stockbar"><i class="${cls}" style="width:${pct}%"></i></div>`;
+}
+
+/* ---------- ÓRDENES DE COMPRA ---------- */
+function vOrdenes(){
+  return head('Órdenes de compra','Genera y da seguimiento a las órdenes', plusBtn('Nueva orden','openOrden()'))+
+  `<div class="panel">${tablaOrdenes(store.ordenes.slice().reverse())}</div>`;
+}
+function estadoChip(e){
+  const m={borrador:['c-dim','Borrador'],enviada:['c-amber','Enviada'],recibida:['c-green','Recibida'],anulada:['c-red','Anulada']};
+  const [c,t]=m[e]||m.borrador; return `<span class="chip ${c}">${t}</span>`;
+}
+function tablaOrdenes(list){
+  if(!list.length) return emptyState(iconBox(),'Sin órdenes','Crea la primera orden de compra.');
+  return `<table><thead><tr><th>Orden</th><th>Proveedor</th><th>Fecha</th><th>Términos</th><th class="r">Total</th><th>Estado</th></tr></thead><tbody>
+  ${list.map(o=>`<tr>
+    <td class="mono t-main">${o.num}</td>
+    <td><div class="t-main">${prov(o.proveedorId).nombre||'—'}</div><div class="t-sub">${o.items.length} renglón(es)</div></td>
+    <td>${fecha(o.fecha)}</td>
+    <td>${termTxt(o.terminos)}</td>
+    <td class="r num">${fmt(ocTotal(o))}</td>
+    <td>${estadoChip(o.estado)}${o.pagada?' <span class="chip c-teal">Pagada</span>':''}</td>
+  </tr>`).join('')}</tbody></table>`;
+}
+
+/* ---------- PROVEEDORES ---------- */
+function vProveedores(){
+  return head('Proveedores','Directorio de proveedores de insumos y empaque', plusBtn('Nuevo proveedor','openProv()'))+
+  `<div class="panel">
+    ${store.proveedores.length?`<table><thead><tr><th>Proveedor</th><th>Contacto</th><th>NIT</th><th>Términos</th><th class="r">Insumos</th><th class="r">Órdenes</th></tr></thead><tbody>
+    ${store.proveedores.slice().sort((a,b)=>insumosDe(b.id)-insumosDe(a.id)).map(p=>{const oc=store.ordenes.filter(o=>o.proveedorId===p.id).length;return `<tr>
+      <td class="t-main">${p.nombre}</td>
+      <td><div>${p.contacto||'<span style=\'color:var(--faint)\'>—</span>'}</div><div class="t-sub mono">${p.tel||''}</div></td>
+      <td class="mono t-sub">${p.nit||'—'}</td>
+      <td><span class="chip c-dim">${termTxt(p.terminos)}</span></td>
+      <td class="r num">${insumosDe(p.id)}</td>
+      <td class="r num">${oc}</td>
+    </tr>`}).join('')}</tbody></table>`:emptyState(iconBox(),'Sin proveedores','Agrega el primer proveedor.')}
+  </div>`;
+}
+
+/* ---------- CUENTAS POR PAGAR ---------- */
+function vPagar(){
+  const cxp = cuentasPorPagar().sort((a,b)=>a.vence-b.vence);
+  return head('Cuentas por pagar','Facturas de órdenes recibidas pendientes de pago')+
+  `<div class="panel">
+  ${cxp.length?`<table><thead><tr><th>Orden</th><th>Proveedor</th><th>Vence</th><th class="r">Monto</th><th>Estado</th><th></th></tr></thead><tbody>
+  ${cxp.map(c=>{const d=diasPara(c.vence);const st=d<0?['c-red',`Vencida hace ${-d}d`]:(d<=5?['c-amber',`Vence en ${d}d`]:['c-dim',`En ${d}d`]);return `<tr>
+    <td class="mono t-main">${c.o.num}</td>
+    <td>${prov(c.o.proveedorId).nombre}</td>
+    <td>${c.vence.toLocaleDateString('es-SV',{day:'2-digit',month:'short'})}</td>
+    <td class="r num">${fmt(c.monto)}</td>
+    <td><span class="chip ${st[0]}">${st[1]}</span></td>
+    <td class="r"><button class="btn sm" onclick="pagar('${c.o.id}')">Marcar pagada</button></td>
+  </tr>`}).join('')}</tbody></table>`:emptyState(iconCheck(),'Todo al día','No hay facturas pendientes de pago.')}
+  </div>`;
+}
+async function pagar(id){ const o=store.ordenes.find(x=>x.id===id); o.pagada=true; await save('ordenes',o); render(); toast('Factura marcada como pagada'); }
+
+/* ---------- INVENTARIO (compartido) ---------- */
+function vInv(){
+  _invCat=''; _invQ='';
+  const cats=[...new Set(store.insumos.map(i=>i.cat))];
+  const valor = store.insumos.reduce((s,i)=>s+i.stock*i.costo,0);
+  const bajos = store.insumos.filter(i=>i.stock<i.min).length;
+  return head('Inventario','Existencias actuales de insumos y material de empaque')+`
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Ítems en catálogo</div><div class="val num">${store.insumos.length}</div><div class="foot">${cats.length} categorías</div></div>
+    <div class="kpi green"><div class="lbl">Valor del inventario</div><div class="val num">${fmt(valor)}</div><div class="foot">a costo</div></div>
+    <div class="kpi ${bajos?'red':'green'}"><div class="lbl">Bajo mínimo</div><div class="val num">${bajos}</div><div class="foot ${bajos?'alert':''}">${bajos?'reponer':'ok'}</div></div>
+    <div class="kpi amber"><div class="lbl">Movimientos</div><div class="val num">${store.movimientos.length}</div><div class="foot">registrados</div></div>
+  </div>
+  ${store.insumos.filter(i=>!i.costo).length>50?`<div class="note"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg><span>El catálogo se cargó con los <b>220 insumos reales</b>, pero el archivo no incluía stock, mínimos ni costos. Editá cada insumo (✎) para poner su stock actual, mínimo de reposición y costo — así se activan las alertas de stock bajo y el valor del inventario.</span></div>`:''}
+  <div class="panel">
+    <div class="panel-head"><h3>Existencias</h3>${plusBtn('Nuevo insumo','openInsumo()')}</div>
+    <div class="invfilter" id="invfilter">
+      <button class="ftab active" onclick="filtCat('',event)">Todas</button>
+      ${cats.map(c=>`<button class="ftab" onclick="filtCat('${c}',event)">${c}</button>`).join('')}
+      <input class="finput" id="invsearch" placeholder="Buscar insumo..." oninput="filtSearch(this.value)">
+    </div>
+    <table><thead><tr><th>Código</th><th>Insumo</th><th>Categoría</th><th class="r">Stock</th><th class="r">Mínimo</th><th>Nivel</th><th class="r">Valor</th><th></th></tr></thead><tbody id="invbody">
+    ${invRows(store.insumos)}</tbody></table>
+  </div>`;
+}
+let _invCat='', _invQ='';
+function filtCat(c,e){ _invCat=c; document.querySelectorAll('.ftab').forEach(b=>b.classList.remove('active')); if(e)e.target.classList.add('active'); applyInvFilter(); }
+function filtSearch(q){ _invQ=q.toLowerCase(); applyInvFilter(); }
+function applyInvFilter(){
+  let list=store.insumos;
+  if(_invCat) list=list.filter(i=>i.cat===_invCat);
+  if(_invQ) list=list.filter(i=>i.nombre.toLowerCase().includes(_invQ)||i.codigo.toLowerCase().includes(_invQ));
+  document.getElementById('invbody').innerHTML=invRows(list);
+}
+function invRows(list){
+  if(!list.length) return `<tr><td colspan="8" style="text-align:center;color:var(--faint);padding:30px">Sin resultados</td></tr>`;
+  return list.map(i=>`<tr>
+    <td class="mono t-sub">${i.codigo}</td>
+    <td><div class="t-main">${i.nombre}</div>${i.area?`<div class="t-sub">${i.area}</div>`:''}</td>
+    <td><span class="chip c-dim">${i.cat}</span></td>
+    <td class="r num">${fmtN(i.stock)} ${i.unidad}</td>
+    <td class="r num">${i.min?fmtN(i.min)+' '+i.unidad:'<span style=\'color:var(--faint)\'>—</span>'}</td>
+    <td>${stockBar(i)}</td>
+    <td class="r num">${i.costo?fmt(i.stock*i.costo):'<span style=\'color:var(--faint)\'>—</span>'}</td>
+    <td class="r"><button class="iconbtn" onclick="openInsumo('${i.id}')" title="Editar"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button></td>
+  </tr>`).join('');
+}
+
+/* ---------- BODEGA: RECEPCIONES ---------- */
+function vRecep(){
+  const pend = ordenesPendientes();
+  return head('Recepciones','Confirma la mercadería recibida contra cada orden de compra')+
+  `<div class="panel">
+  ${pend.length?`<table><thead><tr><th>Orden</th><th>Proveedor</th><th>Fecha</th><th>Renglones</th><th></th></tr></thead><tbody>
+  ${pend.map(o=>`<tr>
+    <td class="mono t-main">${o.num}</td>
+    <td>${prov(o.proveedorId).nombre}</td>
+    <td>${fecha(o.fecha)}</td>
+    <td>${o.items.map(it=>insumo(it.insumoId).nombre).join(', ')}</td>
+    <td class="r"><button class="btn sm" onclick="openRecep('${o.id}')">Confirmar recepción</button></td>
+  </tr>`).join('')}</tbody></table>`:emptyState(iconBox(),'Sin recepciones pendientes','Cuando compras envíe una orden, aparecerá aquí para recibirla.')}
+  </div>`;
+}
+
+/* ---------- BODEGA: SALIDAS ---------- */
+function vSalidas(){
+  const salidas = store.movimientos.filter(m=>m.tipo==='salida').slice().reverse();
+  return head('Salidas de bodega','Registra el consumo de insumos y material de empaque', plusBtn('Registrar salida','openSalida()'))+
+  `<div class="panel">
+  ${salidas.length?`<table><thead><tr><th>Fecha</th><th>Insumo</th><th class="r">Cantidad</th><th>Motivo / destino</th><th>Registró</th></tr></thead><tbody>
+  ${salidas.map(m=>`<tr>
+    <td>${fecha(m.fecha)}</td>
+    <td class="t-main">${insumo(m.insumoId).nombre}</td>
+    <td class="r num">−${fmtN(m.cant)} ${insumo(m.insumoId).unidad}</td>
+    <td>${m.ref||'—'}</td>
+    <td class="t-sub">${m.usuario}</td>
+  </tr>`).join('')}</tbody></table>`:emptyState(iconArrow(),'Sin salidas registradas','Registra la primera salida de insumos.')}
+  </div>`;
+}
+
+/* ---------- KARDEX ---------- */
+function vKardex(){
+  const movs = store.movimientos.slice().reverse();
+  return head('Kardex','Historial completo de entradas y salidas')+
+  `<div class="panel">
+  <table><thead><tr><th>Fecha</th><th>Tipo</th><th>Insumo</th><th class="r">Cantidad</th><th>Referencia</th><th>Usuario</th></tr></thead><tbody>
+  ${movs.map(m=>`<tr>
+    <td>${fecha(m.fecha)}</td>
+    <td><span class="chip ${m.tipo==='entrada'?'c-green':'c-amber'}">${m.tipo==='entrada'?'Entrada':'Salida'}</span></td>
+    <td class="t-main">${insumo(m.insumoId).nombre}</td>
+    <td class="r num">${m.tipo==='entrada'?'+':'−'}${fmtN(m.cant)} ${insumo(m.insumoId).unidad}</td>
+    <td>${m.ref||'—'}</td>
+    <td class="t-sub">${m.usuario}</td>
+  </tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ============================================================
+   MODALES
+   ============================================================ */
+const overlay=document.getElementById('overlay');
+function openModal(html){ overlay.innerHTML=html; overlay.classList.add('show'); }
+function closeModal(){ overlay.classList.remove('show'); overlay.innerHTML=''; }
+
+/* --- nuevo proveedor --- */
+function openProv(){
+  openModal(`<div class="modal"><div class="modal-head"><div><h3>Nuevo proveedor</h3><p>Agrega un proveedor al directorio</p></div><button class="x" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="modal-body">
+    <div class="field"><label>Nombre del proveedor</label><input id="f_nombre" placeholder="Ej. Química Industrial S.A."></div>
+    <div class="grid2">
+      <div class="field"><label>Contacto</label><input id="f_contacto" placeholder="Nombre"></div>
+      <div class="field"><label>Teléfono</label><input id="f_tel" placeholder="2244-0000"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>NIT</label><input id="f_nit" placeholder="0614-XXXXXX-XXX-X"></div>
+      <div class="field"><label>Términos de pago</label><select id="f_term"><option value="0">Contado</option><option value="15">15 días</option><option value="30">30 días</option><option value="45">45 días</option></select></div>
+    </div>
+  </div>
+  <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" onclick="guardarProv()">Guardar proveedor</button></div></div>`);
+}
+async function guardarProv(){
+  const n=document.getElementById('f_nombre').value.trim();
+  if(!n){toast('Escribe el nombre del proveedor');return;}
+  await save('proveedores',{id:uid(),nombre:n,contacto:document.getElementById('f_contacto').value.trim(),tel:document.getElementById('f_tel').value.trim(),nit:document.getElementById('f_nit').value.trim(),terminos:+document.getElementById('f_term').value});
+  closeModal(); render(); toast('Proveedor agregado');
+}
+
+/* --- nueva orden de compra --- */
+let lineCount=0;
+function openOrden(){
+  lineCount=0;
+  const provOpts=store.proveedores.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join('');
+  openModal(`<div class="modal wide"><div class="modal-head"><div><h3>Nueva orden de compra</h3><p>Selecciona proveedor y agrega los insumos</p></div><button class="x" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="modal-body">
+    <div class="grid2">
+      <div class="field"><label>Proveedor</label><select id="o_prov" onchange="syncTerm()">${provOpts}</select></div>
+      <div class="field"><label>Fecha</label><input type="date" id="o_fecha" value="${new Date().toISOString().slice(0,10)}"></div>
+    </div>
+    <div class="field"><label>Renglones</label>
+      <div class="lines">
+        <div class="line-row line-head"><span class="lt">Insumo</span><span class="lt">Cantidad</span><span class="lt">Costo unit.</span><span class="lt r">Subtotal</span><span></span></div>
+        <div id="lineWrap"></div>
+        <button class="addline" onclick="addLine()"><svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14"/></svg>Agregar renglón</button>
+      </div>
+    </div>
+    <div class="ototal"><span style="color:var(--dim);font-weight:600">Total de la orden</span><b id="o_total">$0.00</b></div>
+  </div>
+  <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" onclick="guardarOrden()">Crear y enviar</button></div></div>`);
+  addLine();
+}
+function addLine(){
+  const id=lineCount++;
+  const opts=store.insumos.map(i=>`<option value="${i.id}" data-costo="${i.costo}">${i.nombre} (${i.unidad})</option>`).join('');
+  const div=document.createElement('div'); div.className='line-row'; div.id='ln'+id;
+  div.innerHTML=`<select onchange="lineCosto(${id})" id="ln_i${id}">${opts}</select>
+    <input type="number" min="0" placeholder="0" id="ln_c${id}" oninput="calcTotal()">
+    <input type="number" min="0" step="0.01" placeholder="0.00" id="ln_p${id}" oninput="calcTotal()">
+    <span class="r num" id="ln_s${id}" style="font-weight:600">$0.00</span>
+    <button class="iconbtn" onclick="document.getElementById('ln${id}').remove();calcTotal()"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>`;
+  document.getElementById('lineWrap').appendChild(div);
+  lineCosto(id);
+}
+function lineCosto(id){
+  const sel=document.getElementById('ln_i'+id); const c=sel.options[sel.selectedIndex].dataset.costo;
+  document.getElementById('ln_p'+id).value=c; calcTotal();
+}
+function calcTotal(){
+  let total=0;
+  document.querySelectorAll('#lineWrap .line-row').forEach(r=>{
+    const id=r.id.slice(2);
+    const cant=+document.getElementById('ln_c'+id).value||0;
+    const precio=+document.getElementById('ln_p'+id).value||0;
+    const sub=cant*precio; total+=sub;
+    document.getElementById('ln_s'+id).textContent=fmt(sub);
+  });
+  document.getElementById('o_total').textContent=fmt(total);
+}
+function syncTerm(){}
+async function guardarOrden(){
+  const provId=document.getElementById('o_prov').value;
+  const items=[];
+  document.querySelectorAll('#lineWrap .line-row').forEach(r=>{
+    const id=r.id.slice(2);
+    const cant=+document.getElementById('ln_c'+id).value||0;
+    const costo=+document.getElementById('ln_p'+id).value||0;
+    const insumoId=document.getElementById('ln_i'+id).value;
+    if(cant>0) items.push({insumoId,cant,costo,recibido:0});
+  });
+  if(!items.length){toast('Agrega al menos un renglón con cantidad');return;}
+  const seq = store.ordenes.length+41;
+  const o={id:uid(), num:`OC-2026-${String(seq).padStart(3,'0')}`, proveedorId:provId, fecha:document.getElementById('o_fecha').value, estado:'enviada', terminos:prov(provId).terminos||0, items, pagada:false};
+  await save('ordenes',o); closeModal(); render(); buildNav(); toast('Orden creada y enviada');
+}
+
+/* --- confirmar recepción --- */
+function openRecep(ocId){
+  const o=store.ordenes.find(x=>x.id===ocId);
+  openModal(`<div class="modal"><div class="modal-head"><div><h3>Confirmar recepción</h3><p>${o.num} · ${prov(o.proveedorId).nombre}</p></div><button class="x" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="modal-body">
+    <p style="color:var(--dim);font-size:13px;margin-bottom:14px">Confirma la cantidad recibida de cada insumo. Lo recibido entra al inventario.</p>
+    ${o.items.map((it,idx)=>`<div class="rec-item">
+      <div><div class="t-main">${insumo(it.insumoId).nombre}</div><div class="pend">Ordenado: ${fmtN(it.cant)} ${insumo(it.insumoId).unidad}</div></div>
+      <div class="lt" style="color:var(--faint);font-size:11px;text-transform:uppercase;font-weight:600">Recibido</div>
+      <input type="number" min="0" value="${it.cant}" id="rec${idx}" style="padding:9px 11px;border-radius:9px;background:var(--navy-800);border:1px solid var(--line-2);color:var(--text);font-size:14px;width:100%">
+    </div>`).join('')}
+  </div>
+  <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" onclick="confirmarRecep('${ocId}')">Confirmar entrada</button></div></div>`);
+}
+async function confirmarRecep(ocId){
+  const o=store.ordenes.find(x=>x.id===ocId);
+  const hoy=new Date().toISOString().slice(0,10);
+  for(let idx=0;idx<o.items.length;idx++){
+    const rec=+document.getElementById('rec'+idx).value||0;
+    o.items[idx].recibido=rec;
+    if(rec>0){
+      const ins=insumo(o.items[idx].insumoId); ins.stock+=rec; await save('insumos',ins);
+      await save('movimientos',{id:uid(),fecha:hoy,tipo:'entrada',insumoId:ins.id,cant:rec,ref:o.num,usuario:'Bodega'});
+    }
+  }
+  o.estado='recibida'; await save('ordenes',o);
+  closeModal(); render(); buildNav(); toast('Recepción confirmada — stock actualizado');
+}
+
+/* --- registrar salida --- */
+function openSalida(){
+  const opts=store.insumos.map(i=>`<option value="${i.id}">${i.nombre} — ${fmtN(i.stock)} ${i.unidad} en stock</option>`).join('');
+  openModal(`<div class="modal"><div class="modal-head"><div><h3>Registrar salida</h3><p>Consumo de insumos o material de empaque</p></div><button class="x" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="modal-body">
+    <div class="field"><label>Insumo</label><select id="s_ins">${opts}</select></div>
+    <div class="grid2">
+      <div class="field"><label>Cantidad</label><input type="number" min="0" id="s_cant" placeholder="0"></div>
+      <div class="field"><label>Fecha</label><input type="date" id="s_fecha" value="${new Date().toISOString().slice(0,10)}"></div>
+    </div>
+    <div class="field"><label>Motivo / destino</label><input id="s_ref" placeholder="Ej. Producción quesillo, empaque, limpieza..."></div>
+  </div>
+  <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" onclick="guardarSalida()">Registrar salida</button></div></div>`);
+}
+async function guardarSalida(){
+  const insId=document.getElementById('s_ins').value;
+  const cant=+document.getElementById('s_cant').value||0;
+  const ins=insumo(insId);
+  if(cant<=0){toast('Indica una cantidad');return;}
+  if(cant>ins.stock){toast(`Solo hay ${fmtN(ins.stock)} ${ins.unidad} en stock`);return;}
+  ins.stock-=cant; await save('insumos',ins);
+  await save('movimientos',{id:uid(),fecha:document.getElementById('s_fecha').value,tipo:'salida',insumoId:insId,cant,ref:document.getElementById('s_ref').value.trim()||'Salida de bodega',usuario:'Bodega'});
+  closeModal(); render(); toast('Salida registrada — stock descontado');
+}
+
+/* --- crear / editar insumo --- */
+const CATS=['Materia Prima','Quimico','Material de Empaque','Materiales de consumo','Uniformes'];
+const UNIDS=['kg','L','gl','u','lb','paq','yd','qq','millar','sobre'];
+function openInsumo(id){
+  const i = id ? store.insumos.find(x=>x.id===id) : {nombre:'',cat:'Materiales de consumo',unidad:'u',area:'',stock:0,min:0,costo:0};
+  const provOpts = `<option value="">— sin asignar —</option>`+store.proveedores.map(p=>`<option value="${p.id}" ${i.proveedorId===p.id?'selected':''}>${p.nombre}</option>`).join('');
+  openModal(`<div class="modal"><div class="modal-head"><div><h3>${id?'Editar insumo':'Nuevo insumo'}</h3><p>${id?i.codigo:'Agrega un ítem al catálogo'}</p></div><button class="x" onclick="closeModal()"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="modal-body">
+    <div class="field"><label>Nombre del insumo</label><input id="in_nombre" value="${i.nombre.replace(/"/g,'&quot;')}" placeholder="Ej. Cuajo líquido"></div>
+    <div class="grid2">
+      <div class="field"><label>Categoría</label><select id="in_cat">${CATS.map(c=>`<option ${i.cat===c?'selected':''}>${c}</option>`).join('')}</select></div>
+      <div class="field"><label>Unidad</label><select id="in_unidad">${UNIDS.map(u=>`<option ${i.unidad===u?'selected':''}>${u}</option>`).join('')}</select></div>
+    </div>
+    <div class="field"><label>Proveedor habitual</label><select id="in_prov">${provOpts}</select></div>
+    <div class="grid3">
+      <div class="field"><label>Stock actual</label><input type="number" min="0" id="in_stock" value="${i.stock}"></div>
+      <div class="field"><label>Stock mínimo</label><input type="number" min="0" id="in_min" value="${i.min}"></div>
+      <div class="field"><label>Costo unit. ($)</label><input type="number" min="0" step="0.01" id="in_costo" value="${i.costo}"></div>
+    </div>
+    <div class="field"><label>Área de uso (opcional)</label><input id="in_area" value="${(i.area||'').replace(/"/g,'&quot;')}" placeholder="Producción, Empaque..."></div>
+  </div>
+  <div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Cancelar</button><button class="btn" onclick="guardarInsumo('${id||''}')">${id?'Guardar cambios':'Crear insumo'}</button></div></div>`);
+}
+async function guardarInsumo(id){
+  const nombre=document.getElementById('in_nombre').value.trim();
+  if(!nombre){toast('Escribe el nombre del insumo');return;}
+  const cat=document.getElementById('in_cat').value;
+  const unidad=document.getElementById('in_unidad').value;
+  const stock=+document.getElementById('in_stock').value||0;
+  const min=+document.getElementById('in_min').value||0;
+  const costo=+document.getElementById('in_costo').value||0;
+  const area=document.getElementById('in_area').value.trim();
+  const provId=document.getElementById('in_prov').value||null;
+  const hoy=new Date().toISOString().slice(0,10);
+  if(id){
+    const i=store.insumos.find(x=>x.id===id); const prev=i.stock;
+    Object.assign(i,{nombre,cat,unidad,stock,min,costo,area,proveedorId:provId});
+    await save('insumos',i);
+    if(stock!==prev){ const dif=stock-prev; await save('movimientos',{id:uid(),fecha:hoy,tipo:dif>0?'entrada':'salida',insumoId:id,cant:Math.abs(dif),ref:'Ajuste de inventario',usuario:session.role==='compras'?'Compras':'Bodega'}); }
+    toast('Insumo actualizado');
+  }else{
+    const pref={'Materia Prima':'MP','Quimico':'QU','Material de Empaque':'EM','Materiales de consumo':'MC','Uniformes':'UN'}[cat]||'MC';
+    const n=store.insumos.filter(x=>x.codigo.startsWith(pref)).length+1;
+    const nid=uid();
+    await save('insumos',{id:nid,codigo:`${pref}-${String(n).padStart(3,'0')}`,nombre,cat,unidad,area,proveedorId:provId,stock,min,costo});
+    if(stock>0) await save('movimientos',{id:uid(),fecha:hoy,tipo:'entrada',insumoId:nid,cant:stock,ref:'Stock inicial',usuario:session.role==='compras'?'Compras':'Bodega'});
+    toast('Insumo agregado');
+  }
+  closeModal(); render();
+}
+
+/* --- iconos vacíos --- */
+function iconBox(){return `<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/></svg>`;}
+function iconCheck(){return `<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>`;}
+function iconArrow(){return `<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>`;}
+</script>
+</body>
+</html>
